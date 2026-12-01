@@ -3746,7 +3746,7 @@ fwrite(fg_index_regional_combined, file.path(csv_out_dir, "survey_fg_annual_inde
   }
   if (!all(c("species", "density_t_km2") %in% names(x))) {
     message("[Manual density] ", basename(p), " needs columns species, density_t_km2 - ignored."); return(NULL) }
-  x[, species := trimws(species)][, density_t_km2 := suppressWarnings(as.numeric(density_t_km2))]
+  x[, species := trimws(species)][, density_t_km2 := suppressWarnings(as.numeric(gsub(",", ".", as.character(density_t_km2), fixed = TRUE)))]   # "," or "." decimal
   x[!is.na(species) & nzchar(species) & is.finite(density_t_km2)]
 }
 .md_dir <- file.path(pcloud_dir, "data/Complementary data")

@@ -2637,18 +2637,25 @@ observeEvent(list(input$fg_explore, .sp_series_fg()), {
     ggplot2::theme(legend.position = "right", legend.text = ggplot2::element_text(size = 10, face = "italic"),
                    plot.title = ggplot2::element_text(size = 12, face = "bold"), plot.subtitle = ggplot2::element_text(size = 9, colour = "grey30"))
   if (identical(input$fg_explore_sp_view, "share")) {
+    ## every species of the group (no "Other"); legend in up to 3 columns,
+    ## left out above 45 species (point the mouse at a year for the names)
     tot <- sort(tapply(x$mean_density, x$ScientificName, mean), decreasing = TRUE)
-    top <- head(names(tot[tot > 0]), 8)
-    x$sp <- ifelse(x$ScientificName %in% top, x$ScientificName, "Other")
-    a <- stats::aggregate(mean_density ~ Year + sp, x, sum)
+    spp <- names(tot[tot > 0])
+    a <- x[x$ScientificName %in% spp, ]
+    names(a)[names(a) == "ScientificName"] <- "sp"
     a$value <- a$mean_density / stats::ave(a$mean_density, a$Year, FUN = sum)
     a <- a[is.finite(a$value), ]
-    a$sp <- factor(a$sp, levels = c(top, "Other"))
+    a$sp <- factor(a$sp, levels = spp)
+    pal <- grDevices::hcl.colors(max(length(spp), 2), "Dark 3")[seq_along(spp)]
     p <- ggplot2::ggplot(a, ggplot2::aes(Year, value, fill = sp)) + band +
-      ggplot2::geom_area(position = "stack", colour = "white", linewidth = 0.2) +
+      ggplot2::geom_area(position = "stack", colour = "white", linewidth = 0.15) +
       ggplot2::scale_y_continuous(labels = function(v) paste0(round(100 * v), "%")) +
-      ggplot2::scale_fill_manual(values = c(grDevices::hcl.colors(length(top), "Dark 3"), "grey75")[seq_along(levels(a$sp))], name = NULL) +
-      th + ggplot2::labs(title = "Species shares of the group's survey biomass", subtitle = "Point the mouse at a year for the values", x = NULL, y = "Share")
+      ggplot2::scale_fill_manual(values = pal, name = NULL,
+                                 guide = if (length(spp) > 45) "none" else ggplot2::guide_legend(ncol = if (length(spp) > 30) 3 else if (length(spp) > 15) 2 else 1)) +
+      th + ggplot2::theme(legend.key.size = ggplot2::unit(0.35, "cm"), legend.text = ggplot2::element_text(size = 8, face = "italic")) +
+      ggplot2::labs(title = "Species shares of the group's survey biomass",
+                    subtitle = paste0(length(spp), " species", if (length(spp) > 45) " (legend hidden)" else "", "; point the mouse at a year for the values"),
+                    x = NULL, y = "Share")
     return(list(p = p, d = data.frame(Year = a$Year, value = a$value, series = as.character(a$sp), raw = a$mean_density), share = TRUE))
   }
   sel <- input$fg_explore_sp
@@ -2673,7 +2680,7 @@ output$fg_explore_sp_tip <- renderUI({
   yr <- round(h$x); d <- pn$d[pn$d$Year == yr, ]
   if (!nrow(d)) return(NULL)
   d <- d[order(-d$raw), ]; tot <- sum(d$raw)
-  rows <- lapply(seq_len(min(nrow(d), 12)), function(i) tags$div(
+  rows <- lapply(seq_len(min(nrow(d), 20)), function(i) tags$div(
     tags$span(style = "display:inline-block; min-width:5.5em; text-align:right; margin-right:.5em; font-variant-numeric: tabular-nums;",
               .fmt_b(d$raw[i])),
     if (pn$share && tot > 0) tags$span(class = "text-muted", style = "margin-right:.4em;", sprintf("(%.1f%%)", 100 * d$raw[i] / tot)),
@@ -2685,7 +2692,7 @@ output$fg_explore_sp_tip <- renderUI({
                           "background:rgba(255,255,255,.97); border:1px solid #9fb3c8; border-radius:6px; padding:.4rem .6rem; ",
                           "box-shadow:0 2px 8px rgba(16,42,67,.18); font-size:.8rem; max-width:340px; line-height:1.3;"),
     tags$strong(paste0(yr, ": t/km\u00b2 (with q)")), rows,
-    if (nrow(d) > 12) tags$div(class = "text-muted", sprintf("+ %d more", nrow(d) - 12)))
+    if (nrow(d) > 20) tags$div(class = "text-muted", sprintf("+ %d more", nrow(d) - 20)))
 })
 
 ## Species biomass with and without q, share of the FG (Food web card):
