@@ -309,7 +309,8 @@ with **Load settings (.R)** (only its values are read; the file is not
 run). The **Results explorers** under Results (also listed in the
 contents on the right) show the outputs of a run: the survey hauls map,
 the FG explorer (one group's Ecosim biomass series, with the survey
-sampling band, and its catches), the fleet, diet and responses
+sampling band, its catches, and the biomass series of its species from
+the surveys), the fleet, diet and responses
 explorers and the Ecospace driver maps.
 
 This works when the document is opened with **Run Document** in RStudio

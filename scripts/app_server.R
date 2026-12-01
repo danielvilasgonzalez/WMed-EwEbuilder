@@ -2499,7 +2499,10 @@ output$fg_explore_plot_catch <- renderPlot(.fg_panels()$p2, res = 96)
   f <- file.path(.out_dir, "biomass", "species_density_regional_combined.csv")
   if (is.na(.out_dir) || !file.exists(f)) return(NULL)
   x <- tryCatch(as.data.frame(fread(f)), error = function(e) NULL)
-  if (is.null(x) || !all(c("Year", "FG_num", "ScientificName", "mean_density") %in% names(x))) NULL else x
+  if (is.null(x) || !all(c("Year", "FG_num", "ScientificName", "mean_density") %in% names(x))) return(NULL)
+  ## 01 writes ";" separated, "," decimal: fread keeps "0,0037" as text
+  if (!is.numeric(x$mean_density)) x$mean_density <- suppressWarnings(as.numeric(gsub(",", ".", x$mean_density, fixed = TRUE)))
+  x
 })
 .sp_ecopath <- reactive({
   .ecosim_ts()
@@ -2602,6 +2605,87 @@ output$fg_explore_tip_catch <- renderUI({
   what <- if (identical(as.character(pt$series), "Discards")) "Discards" else "Catches"
   .tip_box(h, paste0(pt$Year, ": ", tolower(what), " by species"), .fg_catch_shares(pn$fg, pt$Year, what),
            empty = "No species detail for this FG and year.")
+})
+
+## --- FG explorer: species series --------------------------------------
+## Survey species densities per year (species_density_regional_combined.csv,
+## 01; ";" separator, "," decimal), for the species of the selected FG.
+.num <- function(v) if (is.numeric(v)) v else suppressWarnings(as.numeric(gsub(",", ".", as.character(v), fixed = TRUE)))
+.sp_series_fg <- reactive({
+  sy <- .sp_year(); req(input$fg_explore)
+  if (is.null(sy)) return(NULL)
+  x <- sy[sy$FG_num == as.integer(input$fg_explore), c("Year", "ScientificName", "mean_density")]
+  x$Year <- as.integer(.num(x$Year)); x$mean_density <- .num(x$mean_density)
+  x <- x[is.finite(x$Year) & is.finite(x$mean_density), ]
+  if (!nrow(x)) return(NULL)
+  stats::aggregate(mean_density ~ Year + ScientificName, x, sum)
+})
+observeEvent(list(input$fg_explore, .sp_series_fg()), {
+  x <- .sp_series_fg()
+  if (is.null(x)) { updateSelectizeInput(session, "fg_explore_sp", choices = character(0), selected = character(0)); return() }
+  tot <- sort(tapply(x$mean_density, x$ScientificName, mean), decreasing = TRUE)
+  tot <- tot[tot > 0]
+  updateSelectizeInput(session, "fg_explore_sp", choices = names(tot), selected = head(names(tot), 6))
+}, ignoreNULL = FALSE)
+.sp_panel <- reactive({
+  x <- .sp_series_fg()
+  validate(need(!is.null(x) && nrow(x), "No survey species series for this group (its biomass comes from other sources, or it is not sampled by MEDITS/MEDIAS)."))
+  e <- .ecopath_b(); r0 <- if (!is.null(e)) e[e$FG_num == as.integer(input$fg_explore), ][1, ] else NULL
+  band <- if (!is.null(r0) && nrow(r0) && is.finite(r0$y0))
+    ggplot2::annotate("rect", xmin = r0$y0 - 0.5, xmax = r0$y1 + 0.5, ymin = -Inf, ymax = Inf, fill = "grey60", alpha = 0.15) else NULL
+  th <- ggplot2::theme_minimal(base_size = 11) +
+    ggplot2::theme(legend.position = "right", legend.text = ggplot2::element_text(size = 10, face = "italic"),
+                   plot.title = ggplot2::element_text(size = 12, face = "bold"), plot.subtitle = ggplot2::element_text(size = 9, colour = "grey30"))
+  if (identical(input$fg_explore_sp_view, "share")) {
+    tot <- sort(tapply(x$mean_density, x$ScientificName, mean), decreasing = TRUE)
+    top <- head(names(tot[tot > 0]), 8)
+    x$sp <- ifelse(x$ScientificName %in% top, x$ScientificName, "Other")
+    a <- stats::aggregate(mean_density ~ Year + sp, x, sum)
+    a$value <- a$mean_density / stats::ave(a$mean_density, a$Year, FUN = sum)
+    a <- a[is.finite(a$value), ]
+    a$sp <- factor(a$sp, levels = c(top, "Other"))
+    p <- ggplot2::ggplot(a, ggplot2::aes(Year, value, fill = sp)) + band +
+      ggplot2::geom_area(position = "stack", colour = "white", linewidth = 0.2) +
+      ggplot2::scale_y_continuous(labels = function(v) paste0(round(100 * v), "%")) +
+      ggplot2::scale_fill_manual(values = c(grDevices::hcl.colors(length(top), "Dark 3"), "grey75")[seq_along(levels(a$sp))], name = NULL) +
+      th + ggplot2::labs(title = "Species shares of the group's survey biomass", subtitle = "Point the mouse at a year for the values", x = NULL, y = "Share")
+    return(list(p = p, d = data.frame(Year = a$Year, value = a$value, series = as.character(a$sp), raw = a$mean_density), share = TRUE))
+  }
+  sel <- input$fg_explore_sp
+  if (!length(sel)) { tot <- sort(tapply(x$mean_density, x$ScientificName, mean), decreasing = TRUE); sel <- head(names(tot), 6) }
+  x <- x[x$ScientificName %in% sel, ]
+  logy <- isTRUE(input$fg_explore_sp_log)
+  if (logy) x <- x[x$mean_density > 0, ]
+  validate(need(nrow(x) > 0, "No values above 0 for the selected species."))
+  x$ScientificName <- factor(x$ScientificName, levels = sel)
+  p <- ggplot2::ggplot(x, ggplot2::aes(Year, mean_density, colour = ScientificName)) + band +
+    ggplot2::geom_line(na.rm = TRUE) + ggplot2::geom_point(size = 1.3, na.rm = TRUE) +
+    ggplot2::scale_colour_manual(values = grDevices::hcl.colors(length(sel), "Dark 3"), name = NULL, drop = FALSE) +
+    th + ggplot2::labs(title = "Species biomass", subtitle = paste0("Surveys (MEDITS, MEDIAS), with q", if (logy) "; log scale, years at 0 not shown" else "", "\nPoint the mouse at a year for the values"),
+                       x = NULL, y = "t/km\u00b2")
+  if (logy) p <- p + ggplot2::scale_y_log10()
+  list(p = p, d = data.frame(Year = x$Year, value = x$mean_density, series = as.character(x$ScientificName), raw = x$mean_density), share = FALSE)
+})
+output$fg_explore_sp_plot <- renderPlot(.sp_panel()$p, res = 96)
+output$fg_explore_sp_tip <- renderUI({
+  h <- input$fg_explore_sp_hover; pn <- .sp_panel()
+  if (is.null(h) || is.null(h$x) || is.null(pn$d)) return(NULL)
+  yr <- round(h$x); d <- pn$d[pn$d$Year == yr, ]
+  if (!nrow(d)) return(NULL)
+  d <- d[order(-d$raw), ]; tot <- sum(d$raw)
+  rows <- lapply(seq_len(min(nrow(d), 12)), function(i) tags$div(
+    tags$span(style = "display:inline-block; min-width:5.5em; text-align:right; margin-right:.5em; font-variant-numeric: tabular-nums;",
+              .fmt_b(d$raw[i])),
+    if (pn$share && tot > 0) tags$span(class = "text-muted", style = "margin-right:.4em;", sprintf("(%.1f%%)", 100 * d$raw[i] / tot)),
+    if (d$series[i] == "Other") d$series[i] else tags$em(d$series[i])))
+  left <- h$coords_css$x; top <- h$coords_css$y
+  flip <- !is.null(h$range) && !is.null(h$range$right) && h$coords_img$x > (h$range$left + h$range$right) / 2
+  tags$div(style = paste0("position:absolute; z-index:20; pointer-events:none; top:", top + 12, "px; ",
+                          if (flip) paste0("right:calc(100% - ", left - 12, "px); ") else paste0("left:", left + 12, "px; "),
+                          "background:rgba(255,255,255,.97); border:1px solid #9fb3c8; border-radius:6px; padding:.4rem .6rem; ",
+                          "box-shadow:0 2px 8px rgba(16,42,67,.18); font-size:.8rem; max-width:340px; line-height:1.3;"),
+    tags$strong(paste0(yr, ": t/km\u00b2 (with q)")), rows,
+    if (nrow(d) > 12) tags$div(class = "text-muted", sprintf("+ %d more", nrow(d) - 12)))
 })
 
 ## Species biomass with and without q, share of the FG (Food web card):
