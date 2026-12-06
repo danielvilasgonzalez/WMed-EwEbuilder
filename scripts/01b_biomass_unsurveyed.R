@@ -1764,7 +1764,7 @@ uncertain_fg_status <- data.table(
   status = c("literature compilation in progress - MEDITS bycatch only until then",
              if (is.finite(.gm_val("Jellyfish"))) "Luo et al. 2020 Cnidaria climatology (lib_gelatinous_macrozoo_biomass.R)" else "MEDITS bycatch only - gelatinous plankton is not sampled quantitatively by a bottom trawl",
              if (is.finite(.gm_val("Salps and other gelatinous zooplankton"))) "Luo et al. 2020 Chordata + Ctenophora climatology (lib_gelatinous_macrozoo_biomass.R)" else "NO field reference value found - no Ecopath_B (estimate from EE in Ecopath)",
-             "whole-habitat colony density x colony AFDM (Coppari et al. 2019) / AFDM:DW x 2.5 (ASSUMPTION) x EUSeaMap coralligenous area - excludes red coral and deep gardens",
+             "whole-habitat colony density x colony AFDM (Coppari et al. 2019) / AFDM:DW x 2.5 (ASSUMPTION) x EUSeaMap coralligenous area - red coral added separately (manual_density CSVs); excludes deep gardens",
              if (is.finite(.gm_val("Macro zooplankton"))) "MAREDAT climatology minus Luo gelatinous carbon (lib_gelatinous_macrozoo_biomass.R); krill field minimum (Sardou et al. 1996) as a check" else if (identical(MACROZOO_SOURCE, "field_minimum")) "FIELD MINIMUM (krill only, Sardou et al. 1996) - lower bound" else "no Ecopath_B - estimate from EE",
              "literature density x depth band (literature_density_biomass.csv)"))
 fwrite(uncertain_fg_status, file.path(csv_out_dir, "uncertain_fg_biomass_status_REVIEW.csv"))
@@ -3189,9 +3189,11 @@ if (identical(POSIDONIA_MAP_SOURCE, "MEDISEH") && file.exists(POSIDONIA_MEDISEH_
 ##     WW:DW ~6.5, Ricciardi & Bourget 1998, MEPS 163:245-251).
 ##   Area: EUSeaMap 2025 coralligenous (EUNIS2019C MC151/MC251), model
 ##     GSAs, deeper than 10 m (else EUSeaMap 2023 1,468.6 km2).
-## Not included (flagged): red coral (Corallium rubrum; Mallo et al.
-## 2019 PLoS ONE 14:e0223802 give 113-1,401 g DW/m2 within populations,
-## no occupancy known), deep shelf-edge gorgonian gardens (Grinyo et al.
+## Red coral (Corallium rubrum) is added as a species of this FG through
+## manual_density_ecopath.csv / manual_density_ecosim.csv (Complementary
+## data): Mallo et al. 2019 PLoS ONE 14:e0223802 whole-colony DW over the
+## mapped Catalan and Ligurian habitat, 5% tissue (ASSUMPTION), x6.99 WW.
+## Not included (flagged): deep shelf-edge gorgonian gardens (Grinyo et al.
 ## 2016, Prog. Oceanogr. 145 - different habitat, values not verified),
 ## Leptogorgia sarmentosa (~0.004 g AFDM/m2, negligible). Cap de Creus
 ## is a gorgonian hotspot, so this is likely an UPPER-side regional value.
@@ -3219,7 +3221,7 @@ coral_row <- data.table(
     " g AFDM per m2 of coralligenous (living tissue). Whole-habitat densities and per-colony AFDM: Coppari, Zanella & Rossi 2019, Sci. Rep. 9:13550",
     " (Tables 1 and 3, Cap de Creus; P. clavata + E. singularis). AFDM -> WW: WW = AFDM / 0.143 (x6.99; Actiniaria, Ricciardi & Bourget 1998,",
     " MEPS 163:245-251, closest cnidarian - ASSUMPTION for gorgonians); skeleton/axis not counted. Area: EUSeaMap coralligenous",
-    " MC151/MC251 (2025 when available, else 2023 1468.6 km2). Excludes red coral and deep shelf-edge gardens."),
+    " MC151/MC251 (2025 when available, else 2023 1468.6 km2). Excludes deep shelf-edge gardens; red coral is added separately (manual_density CSVs)."),
   Notes = "01b FG70 section - computed in code, not in the CSV. 2026-10-21: organic mass to WW (living tissue), was AFDM -> DW -> x2.5.")
 message("[Corals/gorgonians] ", signif(gorg_afdm_g_m2, 3), " g AFDM/m2 coralligenous (x6.99 WW = ", signif(gorg_afdm_g_m2 * 6.99, 3),
         " t WW/km2 habitat, living tissue) - whole-habitat densities, Coppari et al. 2019.")
