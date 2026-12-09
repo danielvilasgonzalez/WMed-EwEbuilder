@@ -71,6 +71,21 @@ if (!exists("git_dir", envir = .GlobalEnv, inherits = FALSE)) git_dir <- dirname
 .hr_default("RESPONSE_SOURCES", "aquamaps")
 .hr_default("RESPONSE_DRIVERS", c("depth", "temp_bot", "temp_surf", "sal_surf", "npp"))
 .hr_default("RESPONSE_N_POINTS", 1200L)                                    # EwE response functions have 1200 values
+## Benthic primary producers (seagrasses, macroalgae) live only where light
+## reaches the bottom. FGs whose name matches PP_BENTHIC_FG_PATTERN take the
+## literature depth ranges of PP_DEPTH_LITERATURE in place of AquaMaps, and
+## no envelope of theirs goes deeper than PP_DEPTH_MAX_M (an envelope that
+## starts below it is dropped, one that ends below it is cut there).
+.hr_default("PP_BENTHIC_FG_PATTERN", "posidonia|cymodocea|seagrass|macroalga|cystoseira|phanerogam")
+.hr_default("PP_DEPTH_MAX_M", 150)     # coralligenous coralline algae, the deepest Mediterranean benthic algae: to ~150 m (Piazzi et al. 2023)
+.hr_default("PP_DEPTH_LITERATURE", data.table::data.table(
+  Species   = c("Posidonia oceanica", "Cymodocea nodosa"),
+  DepthMin  = c(0, 0), DepthPrefMin = c(1, 1), DepthPrefMax = c(35, 20), DepthMax = c(45, 60),
+  reference = c(paste("Meadows from the surface to 35-40 m, deeper than 45 m only in very clear water (EUNIS habitat",
+                      "'Posidonia beds', European Environment Agency)"),
+                paste("From shallow subtidal areas to 50-60 m in clear water (Borum et al. 2004, European seagrasses:",
+                      "an introduction to monitoring and management); preferred 1-20 m is an ASSUMPTION (meadows mostly",
+                      "in shallow sheltered sand). AquaMaps gives 639-1970 m, not a living range."))))
 .hr_default("ECOSPACE_ENV_DIR", file.path(out_dir, "environment"))
 resp_dir <- file.path(ECOSPACE_ENV_DIR, "ecospace_responses")
 dir.create(resp_dir, recursive = TRUE, showWarnings = FALSE)
@@ -164,6 +179,29 @@ if ("aquamaps" %in% RESPONSE_SOURCES) tryCatch({
                  list(Layer = names(sort(table(tolower(Layer)), decreasing = TRUE))[1])),
              by = .(Species = ScientificName), .SDcols = num_cols]
   for (cc in num_cols) env[!is.finite(get(cc)), (cc) := NA_real_]
+  ## Benthic primary producers: literature depth ranges, and no envelope
+  ## deeper than the light limit (see PP_DEPTH_MAX_M above)
+  env[, depth_src := fifelse(is.finite(DepthMin), "AquaMaps", NA_character_)]
+  .pp_fg <- fgs[grepl(PP_BENTHIC_FG_PATTERN, FG_name, ignore.case = TRUE), FG_num]
+  .pp_sp <- unique(fg_sp[FG_num %in% .pp_fg, Species])
+  .lit <- data.table::as.data.table(PP_DEPTH_LITERATURE)[Species %in% .pp_sp]
+  if (nrow(.lit)) {
+    .new <- setdiff(.lit$Species, env$Species)
+    if (length(.new)) env <- rbind(env, data.table(Species = .new), fill = TRUE)
+    for (k in seq_len(nrow(.lit)))
+      env[Species == .lit$Species[k], `:=`(DepthYN = 1, DepthMin = .lit$DepthMin[k], DepthPrefMin = .lit$DepthPrefMin[k],
+                                            DepthPrefMax = .lit$DepthPrefMax[k], DepthMax = .lit$DepthMax[k],
+                                            depth_src = paste0("literature: ", .lit$reference[k]))]
+  }
+  .deep <- env[Species %in% .pp_sp & is.finite(DepthMin) & DepthMin >= PP_DEPTH_MAX_M, Species]
+  if (length(.deep)) {
+    .hr_msg("Depth envelope dropped (starts below ", PP_DEPTH_MAX_M, " m, no light for a benthic primary producer): ", paste(.deep, collapse = ", "))
+    env[Species %in% .deep, c("DepthMin", "DepthPrefMin", "DepthPrefMax", "DepthMax") := NA_real_][Species %in% .deep, depth_src := NA_character_]
+  }
+  env[Species %in% .pp_sp & is.finite(DepthMax) & DepthMax > PP_DEPTH_MAX_M,
+      `:=`(DepthMax = PP_DEPTH_MAX_M, DepthPrefMax = pmin(DepthPrefMax, PP_DEPTH_MAX_M),
+           depth_src = paste0(depth_src, " (cut at ", PP_DEPTH_MAX_M, " m, light limit)"))]
+  if (nrow(.lit)) .hr_msg("Literature depth range used for: ", paste(.lit$Species, collapse = ", "))
   fwrite(env, file.path(resp_dir, "aquamaps_envelopes_by_species.csv"))
   .hr_msg("AquaMaps envelopes for ", nrow(env), " of ", uniqueN(fg_sp$Species), " species.")
   am_map <- list(depth = "Depth", temp = "Temp", sal_surf = "Salinity", npp = "PrimProd")
@@ -188,7 +226,9 @@ if ("aquamaps" %in% RESPONSE_SOURCES) tryCatch({
       one <- nrow(d) == 1
       .add_fun("AquaMaps", fg, drv, if (one) 9L else 0L, xmin, xmax,
                if (one) paste(c(signif(c(d$mn, d$pmn, d$pmx, d$mx), 6), 0), collapse = " ") else "-9999", y,
-               if (one) paste0("AquaMaps envelope of ", d$Species) else
+               if (one) { .ds <- if (drv == "depth") env[Species == d$Species, depth_src][1] else NA_character_
+                          if (!is.na(.ds) && startsWith(.ds, "literature")) paste0("Depth range of ", d$Species, " from the ", .ds)
+                          else paste0("AquaMaps envelope of ", d$Species) } else
                  paste0(nrow(d), " species, weighted by their share of the FG biomass (", paste0(head(d[order(-w)]$Species, 3), collapse = ", "),
                         if (nrow(d) > 3) ", ..." else "", ")"))
     }

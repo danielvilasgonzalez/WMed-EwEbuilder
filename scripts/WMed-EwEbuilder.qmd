@@ -3031,6 +3031,19 @@ Ecospace maps + 05c responses"), from AquaMaps:
   AquaMaps import). Temperature goes to bottom or surface temperature
   after AquaMaps' `Layer` of the species; primary production is
   converted from mg to g C m⁻² d⁻¹.
+- **Depth of benthic primary producers.** Seagrasses and macroalgae
+  live only where light reaches the bottom, so AquaMaps depth envelopes
+  are not used for them as they are. *Posidonia oceanica* (no AquaMaps
+  depth envelope) and *Cymodocea nodosa* (AquaMaps: 639–1970 m, not a
+  living range) take literature ranges: *P. oceanica* 0–45 m, preferred
+  1–35 m (meadows from the surface to 35–40 m, deeper than 45 m only in
+  very clear water [@eunis_posidonia]); *C. nodosa* 0–60 m, preferred
+  1–20 m (shallow subtidal to 50–60 m in clear water [@borum2004];
+  the preferred range is an assumption). No envelope of a seagrass or
+  macroalgae species goes deeper than 150 m, the lower limit of
+  coralligenous coralline algae, the deepest Mediterranean benthic
+  algae [@piazzi2023] (`PP_DEPTH_MAX_M`; the FGs are those whose name
+  matches `PP_BENTHIC_FG_PATTERN`).
 - **Driver values of the model area.** The values each driver takes in
   the Ecospace driver maps of 05b (every water cell and month of the
   base map; depth from the base map) are written as a histogram

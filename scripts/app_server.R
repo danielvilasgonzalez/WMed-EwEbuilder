@@ -945,7 +945,7 @@ fg_table <- reactive({
 })
 output$fg_summary <- renderUI(.fg_sum()$top)
 output$fg_table_view <- renderUI({
-  if (identical(input$fw_view, "sp")) tagList(uiOutput("fw_sp_note"), tags$div(class = "wm-fg-table", style = "max-height: 520px;", tableOutput("fw_sp_table")))
+  if (identical(input$fw_view, "sp")) tagList(uiOutput("fw_sp_note"), tags$div(class = "wm-fg-table", tableOutput("fw_sp_table")))
   else .fg_sum()$table
 })
 
@@ -2854,7 +2854,7 @@ observeEvent(list(.hd(), input$hm_fg), {
   sp <- h$sp[FG_num == as.numeric(input$hm_fg) & SampleID %in% hl$SampleID]
   if (nzchar(.hm_sp_sel())) sp <- sp[ScientificName == input$hm_sp]
   sp[, v := if (identical(input$hm_q, "raw")) d_raw else d]
-  top <- sp[order(-v)][, .(dens = sum(v), top = paste0(head(sprintf("<i>%s</i> %s", ScientificName, formatC(signif(v, 3), format = "g")), 5), collapse = "<br>")), by = SampleID]
+  top <- sp[order(-v)][, .(dens = sum(v), top = paste0(head(sprintf("<em>%s</em> %s", ScientificName, formatC(signif(v, 3), format = "g")), 5), collapse = "<br>")), by = SampleID]
   out <- merge(hl, top, by = "SampleID", all.x = TRUE)
   out[is.na(dens), dens := 0]
   out
@@ -2867,7 +2867,7 @@ observe({
   vmin <- if (length(pos)) max(as.numeric(stats::quantile(pos, 0.02)), vmax / 1e4) else vmax / 100
   y <- x[Year >= yr[1] & Year <= yr[2]]
   if (!isTRUE(input$hm_zero)) y <- y[dens > 0]
-  what <- if (nzchar(.hm_sp_sel())) paste0("<i>", input$hm_sp, "</i>") else
+  what <- if (nzchar(.hm_sp_sel())) paste0("<em>", input$hm_sp, "</em>")  # <em>: the legend styles <i> as a colour swatch else
     { f <- unique(.hd()$sp[FG_num == as.numeric(input$hm_fg), FG_name])[1]; f }
   qlab <- if (identical(input$hm_q, "raw")) "without q" else "with q"
   tip <- sprintf("<b>%s</b><br>%s &middot; GSA %s &middot; %s m<br>%s (%s): <b>%s t/km&sup2;</b>%s",
