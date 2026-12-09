@@ -84,7 +84,8 @@ tagList(
     #run { font-size: 1.1rem; padding: .65rem 1.6rem; border-radius: 30px; box-shadow: 0 3px 10px rgba(13,110,253,.3); }
     .wm-fg-table { max-height: 340px; overflow-y: auto; border: 1px solid #e3e9ee; border-radius: 8px; }
     .wm-fg-table table { font-size: .8rem; margin: 0; }
-    .wm-fg-table thead th { position: sticky; top: 0; background: #f3f8fb; }
+    .wm-fg-table thead th { position: sticky; top: 0; z-index: 2; background: #f3f8fb; box-shadow: inset 0 -1px 0 #cfdbe3; }
+    .wm-fg-table .shiny-html-output table, .wm-fg-table .table { margin: 0; }
     .wm-config { background: #1e1e2e; color: #cdd6f4; padding: .9rem 1.1rem; border-radius: 10px;
                  font-size: .8rem; white-space: pre; overflow-x: auto; margin: 0; border: 0; }
     .wm-results .nav-link { font-weight: 600; }

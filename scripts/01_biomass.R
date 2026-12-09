@@ -3709,6 +3709,62 @@ if (nrow(.rk_tab))
           ". Consider a literature density or letting Ecopath estimate B (ECOPATH_B_FROM_EE).")
 fwrite(fg_index_regional_combined, file.path(csv_out_dir, "survey_fg_annual_index_regional_combined.csv"))
 
+## --- Literature trends for groups the surveys do not measure ----------
+## LITERATURE_TRENDS_PATH (Complementary data/literature_trends_ecosim.csv;
+## columns fg_name, year, index [, unit, area, reference]): a published
+## relative index (abundance, density, breeding pairs, nests...) for an FG,
+## at least 3 years in TS_YEARS. It becomes that FG's Ecosim biomass series:
+##   B_y = B_Ecopath x index_y / mean(index)
+## (scaled to the Ecopath B only so the values read as t/km2; Ecosim fits
+## the series as a relative index). The Ecopath years keep their
+## Ecopath value, and only the literature years go to Ecosim_ts (argument
+## literature_trend of export_ecopath_ecosim_excel()). Listed in
+## literature_trends_applied.csv. Each row's area, unit and reference say
+## what the index measures (often one species or one site of the FG).
+if (!exists("LITERATURE_TRENDS_PATH", envir = .GlobalEnv, inherits = FALSE))
+  LITERATURE_TRENDS_PATH <- file.path(pcloud_dir, "data/Complementary data/literature_trends_ecosim.csv")
+literature_trend_years <- data.table(FG_num = integer(), Year = integer())
+if (file.exists(LITERATURE_TRENDS_PATH)) {
+  .lt <- tryCatch(fread(LITERATURE_TRENDS_PATH, encoding = "UTF-8"), error = function(e) { message("[Literature trends] could not read: ", conditionMessage(e)); NULL })
+  if (!is.null(.lt) && nrow(.lt)) {
+    setnames(.lt, tolower(trimws(names(.lt))))
+    for (.cc in c("unit", "area", "reference")) if (!.cc %in% names(.lt)) .lt[, (.cc) := NA_character_]
+    .lt[, `:=`(fg_name = trimws(fg_name), year = as.integer(year),
+               index = suppressWarnings(as.numeric(gsub(",", ".", as.character(index), fixed = TRUE))))]
+    .lt <- .lt[is.finite(index) & index > 0 & year %in% TS_YEARS]
+    .fgl_lt <- unique(dataframe2[, .(FG_num, FG_name)])
+    .lt <- merge(.lt, .fgl_lt, by.x = "fg_name", by.y = "FG_name", all.x = TRUE)
+    if (any(is.na(.lt$FG_num))) message("[Literature trends] not an FG name, skipped: ", paste(unique(.lt[is.na(FG_num), fg_name]), collapse = ", "))
+    .lt <- .lt[!is.na(FG_num)]
+    .lt_log <- list()
+    for (.f in unique(.lt$FG_num)) {
+      .x <- .lt[FG_num == .f, .(index = mean(index), unit = unit[1], area = area[1], reference = reference[1]), by = year][order(year)]
+      if (nrow(.x) < 3) { message("[Literature trends] FG ", .f, ": fewer than 3 years in TS_YEARS - skipped."); next }
+      .b0 <- fg_index_regional_combined[FG_num == .f & Year %in% YEAR_ECOPATH, mean(mean_density, na.rm = TRUE)]
+      if (!is.finite(.b0) || .b0 <= 0) { message("[Literature trends] FG ", .f, ": no Ecopath B to scale to - skipped."); next }
+      .x[, value := .b0 * index / mean(index)]
+      .new <- .x[!year %in% YEAR_ECOPATH]
+      .src <- paste0("Literature trend (", .x$reference[1], "; ", .x$area[1], ", ", .x$unit[1], "), scaled so its mean equals the Ecopath B")
+      fg_index_regional_combined <- fg_index_regional_combined[!(FG_num == .f & Year %in% .new$year)]
+      if (nrow(.new)) fg_index_regional_combined <- rbindlist(list(fg_index_regional_combined,
+        data.table(Year = .new$year, FG_num = .f, FG_name = .fgl_lt[FG_num == .f, FG_name][1], mean_density = .new$value,
+                   biomass_source = .src, FG_ECOLOGY_TYPE = fg_index_regional_combined[FG_num == .f, FG_ECOLOGY_TYPE][1])),
+        use.names = TRUE, fill = TRUE)
+      literature_trend_years <- rbind(literature_trend_years, data.table(FG_num = .f, Year = .x$year))
+      .lt_log[[length(.lt_log) + 1]] <- data.table(FG_num = .f, FG_name = .fgl_lt[FG_num == .f, FG_name][1],
+                                                   .x[, .(Year = year, index, unit, area, value_t_km2 = value, reference)])
+    }
+    setorder(fg_index_regional_combined, FG_num, Year)
+    if (length(.lt_log)) {
+      .lt_log <- rbindlist(.lt_log)
+      fwrite(.lt_log, file.path(csv_out_dir, "literature_trends_applied.csv"))
+      message("[Literature trends] Ecosim series from the literature for ", uniqueN(.lt_log$FG_num), " FG(s): ",
+              paste(.lt_log[, .(n = .N), by = FG_name][, paste0(FG_name, " (", n, " years)")], collapse = ", "),
+              " - literature_trends_applied.csv.")
+    }
+  }
+} else message("[Literature trends] no ", basename(LITERATURE_TRENDS_PATH), " - unsurveyed groups keep their current Ecosim series.")
+
 ## --- Manual density override (user-supplied t/km2) -----------------------
 ## Two optional CSVs (comma or semicolon separated) let the user replace
 ## the density of a species, or of a whole FG, with a value of their own.
@@ -3876,6 +3932,15 @@ if (!is.null(.md_ep) || !is.null(.md_es) || !is.null(.os_all)) {
     }
     .new[, delta := new - fifelse(is.na(cur), 0, cur)]
     .chg <- .new[is.finite(new) & (is.na(cur) | abs(delta) > 0) & !(is.na(cur) & new == 0)]
+    ## A species value is added only to years in which its FG already has a
+    ## value: a species alone must not create an FG value for a year the
+    ## FG has no data (that would replace the FG's Ecopath-years mean, or
+    ## add a one-species point to its Ecosim series). An FG with no value
+    ## in any year takes the species values as they are.
+    if (!.is_fg && !.is_os) {
+      .fg_has <- fg_index_regional_combined[FG_num == .fg & is.finite(mean_density), Year]
+      if (length(.fg_has)) .chg <- .chg[Year %in% .fg_has]
+    }
     if (!nrow(.chg)) next
     ## rows the FG table does not have yet (e.g. an Ecosim year)
     .miss <- setdiff(.chg$Year, fg_index_regional_combined[FG_num == .fg, Year])
@@ -3953,6 +4018,7 @@ export_ecopath_ecosim_excel(
   ee_value = ECOPATH_B_EE_VALUE,
   spike_filter = ECOSIM_SPIKE_FILTER,
   drop_ts_outliers = ECOSIM_DROP_OUTLIERS,
+  literature_trend = literature_trend_years,
   fg_index_regional = fg_index_regional_combined,
   species_density_regional = species_density_regional_combined,
   n_samples_by_area_year = n_samples_by_stratum[, .(n_samples = sum(n_samples)), by = .(AreaID, Year)],

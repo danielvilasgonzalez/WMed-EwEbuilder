@@ -1315,6 +1315,32 @@ MEDITS index without q):
 
 The effect on the full pipeline is in 06 block 12.
 
+**Literature trends for groups the surveys do not measure.** Where a
+published index exists for the Western Mediterranean with at least 3
+years in the Ecosim period, it becomes the group's Ecosim biomass series
+(`literature_trends_ecosim.csv` in Complementary data; columns `fg_name`,
+`year`, `index`, `unit`, `area`, `reference`). The index is scaled so its
+mean equals the group's Ecopath B, $B_y = B_{Ecopath}\,I_y / \bar{I}$,
+only so the values read as t/km²; Ecosim fits it as a relative index.
+The Ecopath years keep their Ecopath value and are not added to the
+series. Applied values: `literature_trends_applied.csv`.
+
+| Group | Index | Years | Area | Source |
+|---|---|---|---|---|
+| Fin whale | summer density, whales per 100 km² (ferry transects) | 2008–2018 (11) | Western Mediterranean and Adriatic | [@tepsich2020] |
+| Coastal/inshore seabirds | Audouin's gull breeding pairs | 2000, 2006, 2020, 2021 | Ebro Delta (2000, 2006), Catalonia (2020–2021) | [@perez2009audouin]; Generalitat de Catalunya censuses |
+| Loggerhead turtles | nests per year | 2016–2019, 2023 | Spanish Mediterranean coast | [@lunaortiz2024]; 2023 count reported in the press |
+| Corals and gorgonians | *Paramuricea clavata* colonies per m² | 2003, 2004, 2017 | Scandola MPA, Corsica | [@gomezgras2021] |
+
+ASSUMPTION: each index stands for the whole group (one species, or one
+site, of the group), and nests or breeding pairs follow biomass. No
+series with at least 3 comparable points was found for the other
+dolphins and whales, the pelagic seabirds (Balearic shearwater counts
+changed method between censuses), *Posidonia* (published monitoring gives
+trends or two dates, and the Mallorca series covers two meadows),
+*Cymodocea* and the macroalgae (*Cystoseira* forests: historical decline,
+recent studies report stability).
+
 ```{r}
 #| label: show-fig-regional-timeseries
 #| eval: true

@@ -3497,7 +3497,7 @@ PRIMARY_PRODUCER_TEMPORAL_BASELINE_NOTE <- list(
     " for one site's density figure."
   ),
   GorgoniansCorals = paste0(
-    "TEMPORAL TREND (NW Mediterranean, real citation): Linares et al. 2021 (Proceedings of the Royal",
+    "TEMPORAL TREND (NW Mediterranean, real citation): Gomez-Gras, Linares et al. 2021 (Proceedings of the Royal",
     " Society B 288:20212384, 'Population collapse of habitat-forming species in the Mediterranean: a",
     " long-term study of gorgonian populations affected by recurrent marine heatwaves') document",
     " gorgonian population COLLAPSE driven by recurrent marine-heatwave mass-mortality events",

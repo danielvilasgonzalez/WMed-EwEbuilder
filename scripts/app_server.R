@@ -945,7 +945,7 @@ fg_table <- reactive({
 })
 output$fg_summary <- renderUI(.fg_sum()$top)
 output$fg_table_view <- renderUI({
-  if (identical(input$fw_view, "sp")) tagList(uiOutput("fw_sp_note"), tags$div(style = "max-height: 520px; overflow: auto;", tableOutput("fw_sp_table")))
+  if (identical(input$fw_view, "sp")) tagList(uiOutput("fw_sp_note"), tags$div(class = "wm-fg-table", style = "max-height: 520px;", tableOutput("fw_sp_table")))
   else .fg_sum()$table
 })
 
@@ -2706,6 +2706,10 @@ output$fg_explore_sp_tip <- renderUI({
   f <- file.path(.out_dir, "biomass", "fg_species_biomass_q.csv")
   if (file.exists(f)) {
     x <- tryCatch(as.data.frame(fread(f)), error = function(e) NULL)
+    ## a run written with ";" and decimal comma: numbers come in as text
+    if (!is.null(x)) for (cn in intersect(c("q", "B_with_q_t_km2", "B_without_q_t_km2", "prop_with_q", "prop_without_q",
+                                            "survey_with_q_t_km2", "survey_without_q_t_km2"), names(x)))
+      if (is.character(x[[cn]])) x[[cn]] <- suppressWarnings(as.numeric(sub(",", ".", x[[cn]], fixed = TRUE)))
     if (!is.null(x)) { attr(x, "approx") <- FALSE; return(x) }
   }
   fp <- file.path(.out_dir, "biomass", "biomass_proportion_by_species_fg.csv")
@@ -2736,13 +2740,29 @@ observe({
 output$fw_sp_table <- renderTable({
   x <- .sp_q()
   validate(need(!is.null(x), "No species biomass yet: run 01 biomass (the results of the run shown in Results are used)."))
+  ## Species of the FG file that the last run does not have (added to the
+  ## FG file after that run): listed with no biomass until 01 is rerun
+  x$in_run <- TRUE
+  ft <- fg_table()
+  if (is.null(ft$error) && !is.null(ft$data)) {
+    d <- data.table::as.data.table(ft$data)[, .(FG_num = suppressWarnings(as.numeric(FG_number)), FG_name, Species = trimws(species))]
+    d <- unique(d[is.finite(FG_num) & nzchar(Species)], by = c("FG_num", "Species"))
+    d <- d[!paste(FG_num, Species) %in% paste(x$FG_num, x$Species)]
+    if (nrow(d)) {
+      add <- as.data.frame(d); add$in_run <- FALSE
+      for (cn in setdiff(names(x), names(add))) add[[cn]] <- NA
+      x <- rbind(x, add[, names(x)])
+      x <- x[order(x$FG_num), , drop = FALSE]
+    }
+  }
   if (nzchar(.or(input$fw_fg, ""))) x <- x[x$FG_num == as.numeric(input$fw_fg), , drop = FALSE]
   srch <- tolower(trimws(.or(input$fw_search, "")))
   if (nzchar(srch)) x <- x[grepl(srch, tolower(x$Species), fixed = TRUE) | grepl(srch, tolower(x$FG_name), fixed = TRUE), , drop = FALSE]
   validate(need(nrow(x) > 0, "No species match."))
   sig <- function(v) ifelse(is.finite(v), formatC(signif(v, 3), format = "g"), "")
   pct <- function(v) ifelse(is.finite(v), sprintf("%.1f%%", 100 * v), "")
-  out <- data.frame(x$FG_num, x$FG_name, x$Species, ifelse(is.finite(x$q), formatC(x$q, format = "g", digits = 3), ""),
+  out <- data.frame(x$FG_num, x$FG_name, ifelse(x$in_run, x$Species, paste0(x$Species, " (not in the last run: rerun 01)")),
+                    ifelse(is.finite(x$q), formatC(x$q, format = "g", digits = 3), ""),
                     sig(x$B_with_q_t_km2), sig(x$B_without_q_t_km2), pct(x$prop_with_q), pct(x$prop_without_q))
   names(out) <- c("FG", "FG name", "Species", "q", "B with q (t/km²)", "B without q (t/km²)", "B proportion with q", "B proportion without q")
   if (nzchar(.or(input$fw_fg, ""))) out <- out[, -(1:2)]

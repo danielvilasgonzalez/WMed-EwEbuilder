@@ -4572,6 +4572,7 @@ export_ecopath_ecosim_excel <- function(fg_index_regional, species_density_regio
                                         ee_value = 0.95,                    ## EE given to those FGs (EE_input column of Ecopath_B)
                                         spike_filter = FALSE,               ## TRUE = screen each Ecosim B series for outlier years (flag_ts_outliers(), Ecopath haul rule)
                                         drop_ts_outliers = TRUE,            ## FALSE = report only, keep the values
+                                        literature_trend = NULL,            ## data.table(FG_num, Year): FGs whose Ecosim series is a literature trend (only those years kept, not anchored to Ecopath B)
 
                                         csv_out_dir = NULL) {    ## directory for this function's own native CSV outputs - defaults to dirname(out_path) for back-compat, but 01_biomass.R passes its own "biomass" subfolder here so this block's CSVs land there instead of at the shared workbook's top level
   if (!requireNamespace("openxlsx", quietly = TRUE)) stop("openxlsx package required for Excel export.")
@@ -4811,6 +4812,11 @@ export_ecopath_ecosim_excel <- function(fg_index_regional, species_density_regio
     }), by = Year]
     full_years <- data.table(Year = ts_years)
     vals <- merge(full_years, vals, by = "Year", all.x = TRUE)
+    ## Literature trend FGs (literature_trends_ecosim.csv, 01): the series is
+    ## only the literature years, relative to its first point; the Ecopath
+    ## years are not used as an extra observation.
+    lit_fg <- !is.null(literature_trend) && fg_num %in% literature_trend$FG_num
+    if (lit_fg) vals[!Year %in% literature_trend[FG_num == fg_num, Year], mean_density := NA_real_]
     ## A survey year without a catch is a real zero only for survey-sourced
     ## FGs; for model/literature/stock-assessment FGs a missing year is
     ## simply missing (blank in Ecosim_ts), never 0.
@@ -4845,7 +4851,7 @@ export_ecopath_ecosim_excel <- function(fg_index_regional, species_density_regio
     ## density at ts_years[1] (which can differ slightly from the
     ## 1994-1996 average) silently becoming the de facto reference value.
     ecopath_fg_biomass <- ecopath_sheet[FG_num == fg_num, Biomass]
-    if (length(ecopath_fg_biomass) == 1 && !is.na(ecopath_fg_biomass)) {
+    if (!lit_fg && length(ecopath_fg_biomass) == 1 && !is.na(ecopath_fg_biomass)) {
       first_year_idx <- which(vals$Year == ts_years[1])
       if (length(first_year_idx) == 1) vals$mean_density[first_year_idx] <- ecopath_fg_biomass
     }
@@ -4857,6 +4863,7 @@ export_ecopath_ecosim_excel <- function(fg_index_regional, species_density_regio
     }
     ref_value <- vals$mean_density[first_valid_idx]
     ref_year  <- vals$Year[first_valid_idx]
+    if (lit_fg) return(vals$mean_density / mean(vals$mean_density, na.rm = TRUE))   # literature trend: relative to its mean
     if (ref_year != ts_years[1]) {
       message("FG ", fg_num, ": relative-scaling reference is year ", ref_year,
               " (first year WITH data), not the series' first year ", ts_years[1],
